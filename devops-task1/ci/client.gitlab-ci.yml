@@ -1,0 +1,79 @@
+.client_rules_common:
+  rules:
+    - changes:
+        - game-client/**/*
+        - game-shared/**/*
+        - ci/client.gitlab-ci.yml
+
+client_build:
+  stage: validate_build
+  extends: .client_rules_common
+  script:
+    - cd game-client
+    - npm run build
+  artifacts:
+    paths:
+      - game-client/dist/
+    expire_in: 1 day
+
+client_test:
+  stage: test
+  extends: .client_rules_common
+  needs: ["client_build"]
+  script:
+    - cd game-client
+    - npm test
+
+.client_deploy_base:
+  stage: deploy
+  image: google/cloud-sdk:alpine
+  needs: ["client_build", "client_test"]
+  script:
+    - echo "Authenticating to GCP and syncing game-client/dist to gs://${TARGET_BUCKET}"
+    - echo "$GCP_SA_KEY" > /tmp/gcp-key.json
+    - gcloud auth activate-service-account --key-file=/tmp/gcp-key.json
+    - gcloud config set project "$GCP_PROJECT_ID"
+    - gsutil -m rsync -r -d game-client/dist "gs://${TARGET_BUCKET}"
+
+client_deploy_dev:
+  extends:
+    - .client_deploy_base
+    - .client_rules_common
+  variables:
+    TARGET_BUCKET: $GCS_STATIC_BUCKET_DEV
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - game-client/**/*
+        - game-shared/**/*
+        - ci/client.gitlab-ci.yml
+
+client_deploy_staging:
+  extends:
+    - .client_deploy_base
+    - .client_rules_common
+  variables:
+    TARGET_BUCKET: $GCS_STATIC_BUCKET_STAGING
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - game-client/**/*
+        - game-shared/**/*
+        - ci/client.gitlab-ci.yml
+      when: manual
+
+client_deploy_prod:
+  extends:
+    - .client_deploy_base
+    - .client_rules_common
+  variables:
+    TARGET_BUCKET: $GCS_STATIC_BUCKET_PROD
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - game-client/**/*
+        - game-shared/**/*
+        - ci/client.gitlab-ci.yml
+      when: manual

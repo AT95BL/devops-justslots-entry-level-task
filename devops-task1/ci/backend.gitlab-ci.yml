@@ -1,0 +1,80 @@
+.backend_rules_common:
+  rules:
+    - changes:
+        - game-backend/**/*
+        - game-shared/**/*
+        - ci/backend.gitlab-ci.yml
+
+backend_test:
+  stage: test
+  extends: .backend_rules_common
+  script:
+    - cd game-backend
+    - npm test
+
+.backend_build_and_deploy:
+  stage: deploy
+  image: google/cloud-sdk:alpine
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  needs: ["backend_test"]
+  script:
+    - echo "$GCP_SA_KEY" > /tmp/gcp-key.json
+    - gcloud auth activate-service-account --key-file=/tmp/gcp-key.json
+    - gcloud config set project "$GCP_PROJECT_ID"
+    - gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+    - export IMAGE_URI="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPO}/game-backend:${CI_COMMIT_SHORT_SHA}"
+    - docker build -t "$IMAGE_URI" game-backend
+    - docker push "$IMAGE_URI"
+    - gcloud container clusters get-credentials "$GKE_CLUSTER" --region "$GCP_REGION" --project "$GCP_PROJECT_ID"
+    - kubectl set image deployment/game-backend "game-backend=${IMAGE_URI}" -n "$K8S_NAMESPACE"
+    - kubectl rollout status deployment/game-backend -n "$K8S_NAMESPACE"
+
+backend_deploy_dev:
+  extends:
+    - .backend_build_and_deploy
+    - .backend_rules_common
+  variables:
+    AR_REPO: $AR_REPO_DEV
+    GKE_CLUSTER: $GKE_CLUSTER_DEV
+    K8S_NAMESPACE: "dev"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - game-backend/**/*
+        - game-shared/**/*
+        - ci/backend.gitlab-ci.yml
+
+backend_deploy_staging:
+  extends:
+    - .backend_build_and_deploy
+    - .backend_rules_common
+  variables:
+    AR_REPO: $AR_REPO_STAGING
+    GKE_CLUSTER: $GKE_CLUSTER_STAGING
+    K8S_NAMESPACE: "staging"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - game-backend/**/*
+        - game-shared/**/*
+        - ci/backend.gitlab-ci.yml
+      when: manual
+
+backend_deploy_prod:
+  extends:
+    - .backend_build_and_deploy
+    - .backend_rules_common
+  variables:
+    AR_REPO: $AR_REPO_PROD
+    GKE_CLUSTER: $GKE_CLUSTER_PROD
+    K8S_NAMESPACE: "production"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - game-backend/**/*
+        - game-shared/**/*
+        - ci/backend.gitlab-ci.yml
+      when: manual

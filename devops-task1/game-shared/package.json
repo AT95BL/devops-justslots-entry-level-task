@@ -1,0 +1,9 @@
+{
+  "name": "@game/shared",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "echo 'Building game-shared'",
+    "test": "echo 'Testing game-shared'"
+  }
+}

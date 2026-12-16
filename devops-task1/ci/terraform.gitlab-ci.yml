@@ -1,0 +1,89 @@
+.terraform_base:
+  image:
+    name: hashicorp/terraform:1.7
+    entrypoint: [""]
+  rules:
+    - changes:
+        - terraform/**/*
+        - ci/terraform.gitlab-ci.yml
+
+terraform_fmt_validate:
+  stage: validate_build
+  extends: .terraform_base
+  script:
+    - terraform -chdir=terraform fmt -check -recursive
+    - for env in dev staging production; do
+        echo "Validating terraform/environments/${env}...";
+        terraform -chdir="terraform/environments/${env}" init -backend=false -input=false;
+        terraform -chdir="terraform/environments/${env}" validate;
+      done
+
+.terraform_plan_env:
+  stage: plan
+  extends: .terraform_base
+  needs: ["terraform_fmt_validate"]
+  script:
+    - terraform -chdir="terraform/environments/${TF_ENV}" init -backend-config="prefix=environments/${TF_ENV}" -input=false
+    - terraform -chdir="terraform/environments/${TF_ENV}" plan -var-file="terraform.tfvars" -input=false
+
+terraform_plan_dev:
+  extends: .terraform_plan_env
+  variables:
+    TF_ENV: "dev"
+
+terraform_plan_staging:
+  extends: .terraform_plan_env
+  variables:
+    TF_ENV: "staging"
+
+terraform_plan_prod:
+  extends: .terraform_plan_env
+  variables:
+    TF_ENV: "production"
+
+terraform_apply_dev:
+  stage: deploy
+  extends: .terraform_base
+  needs: ["terraform_plan_dev"]
+  variables:
+    TF_ENV: "dev"
+  script:
+    - terraform -chdir="terraform/environments/${TF_ENV}" init -backend-config="prefix=environments/${TF_ENV}" -input=false
+    - terraform -chdir="terraform/environments/${TF_ENV}" apply -auto-approve -var-file="terraform.tfvars" -input=false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev" || $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - terraform/**/*
+        - ci/terraform.gitlab-ci.yml
+
+terraform_apply_staging:
+  stage: deploy
+  extends: .terraform_base
+  needs: ["terraform_plan_staging"]
+  variables:
+    TF_ENV: "staging"
+  script:
+    - terraform -chdir="terraform/environments/${TF_ENV}" init -backend-config="prefix=environments/${TF_ENV}" -input=false
+    - terraform -chdir="terraform/environments/${TF_ENV}" apply -auto-approve -var-file="terraform.tfvars" -input=false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "main"'
+      changes:
+        - terraform/**/*
+        - ci/terraform.gitlab-ci.yml
+      when: manual
+
+terraform_apply_prod:
+  stage: deploy
+  extends: .terraform_base
+  needs: ["terraform_plan_prod"]
+  variables:
+    TF_ENV: "production"
+  script:
+    - terraform -chdir="terraform/environments/${TF_ENV}" init -backend-config="prefix=environments/${TF_ENV}" -input=false
+    - terraform -chdir="terraform/environments/${TF_ENV}" apply -auto-approve -var-file="terraform.tfvars" -input=false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - terraform/**/*
+        - ci/terraform.gitlab-ci.yml
+      when: manual

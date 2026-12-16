@@ -1,0 +1,20 @@
+shared_lib_build:
+  stage: validate_build
+  script:
+    - cd game-shared
+    - npm run build
+  rules:
+    - changes:
+        - game-shared/**/*
+        - ci/shared-lib.gitlab-ci.yml
+
+shared_lib_test:
+  stage: test
+  needs: ["shared_lib_build"]
+  script:
+    - cd game-shared
+    - npm test
+  rules:
+    - changes:
+        - game-shared/**/*
+        - ci/shared-lib.gitlab-ci.yml
