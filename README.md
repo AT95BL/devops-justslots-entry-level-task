@@ -16,6 +16,31 @@ This repository contains the Infrastructure as Code (IaC) definition in Terrafor
 - `game-backend/` — stub backend service with a `Dockerfile` and a `/health` endpoint.
 - `ci/` and `.gitlab-ci.yml` — modular GitLab CI/CD jobs (`shared-lib`, `client`, `backend`, `terraform`) organized across stages (`validate_build`, `test`, `plan`, `deploy`).
 
+## Repository Layout
+
+.
+├── README.md
+├── .gitlab-ci.yml                  # stages + includes of the ci/ files
+├── ci/
+│   ├── terraform.gitlab-ci.yml     # fmt/validate, plan, apply per environment
+│   ├── backend.gitlab-ci.yml       # test, build image, push, deploy to GKE
+│   ├── client.gitlab-ci.yml        # build, test, sync to GCS bucket
+│   └── shared-lib.gitlab-ci.yml    # build + test of game-shared
+├── terraform/
+│   ├── backend.tf                  # GCS backend reference (see Known gaps)
+│   ├── modules/
+│   │   ├── registry/               # Artifact Registry (Docker)
+│   │   ├── static-site/            # GCS bucket + Cloudflare DNS record
+│   │   ├── gke/                    # GKE cluster + node pool
+│   │   └── backend-workload/       # k8s Namespace, Deployment, Service
+│   └── environments/
+│       ├── dev/                    # main.tf, variables.tf, terraform.tfvars
+│       ├── staging/
+│       └── production/
+├── game-client/                    # stub static build
+├── game-backend/                   # stub server + Dockerfile
+└── game-shared/                    # stub library
+
 ## Architectural Decisions and Assumptions
 
 1. **Single GKE cluster with namespace-based isolation (`dev`, `staging`, `production`):**
