@@ -18,6 +18,7 @@ This repository contains the Infrastructure as Code (IaC) definition in Terrafor
 
 ## Repository Layout
 
+```
 .
 ├── README.md
 ├── .gitlab-ci.yml                  # stages + includes of the ci/ files
@@ -40,6 +41,7 @@ This repository contains the Infrastructure as Code (IaC) definition in Terrafor
 ├── game-client/                    # stub static build
 ├── game-backend/                   # stub server + Dockerfile
 └── game-shared/                    # stub library
+```
 
 ## Architectural Decisions and Assumptions
 
